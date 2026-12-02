@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use std::{fmt::Display, ops::Range};
+use std::{fmt::Display, iter, ops::Range};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Point {
@@ -28,7 +28,7 @@ impl Display for Point3D {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Line {
+pub struct Line {
     pub a: Point,
     pub b: Point,
 }
@@ -46,6 +46,28 @@ impl Line {
                 + (isize::try_from(self.a.y).unwrap() - isize::try_from(self.b.y).unwrap()).pow(2),
         )
         .unwrap()
+    }
+}
+
+pub struct RectangularLine(Line);
+
+impl Display for RectangularLine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl RectangularLine {
+    pub fn points(&self) -> Vec<Point> {
+        if self.0.a.x == self.0.b.x {
+            (usize::min(self.0.a.y, self.0.b.y)..=usize::max(self.0.a.y, self.0.b.y))
+                .map(|y| Point { x: self.0.a.x, y })
+                .collect()
+        } else {
+            (usize::min(self.0.a.x, self.0.b.x)..=usize::max(self.0.a.x, self.0.b.x))
+                .map(|x| Point { x, y: self.0.a.y })
+                .collect()
+        }
     }
 }
 
@@ -274,6 +296,21 @@ where
     }
 }
 
+#[derive(Debug)]
+pub struct GridRowMut<'a, T> {
+    pub cells: &'a mut [T],
+    pub y: usize,
+}
+
+impl<'a, T> GridRowMut<'a, T> {
+    pub fn points_mut(&'a mut self) -> impl Iterator<Item = (Point, &'a mut T)> + use<'a, T> {
+        self.cells
+            .iter_mut()
+            .enumerate()
+            .map(|(x, cell)| (Point { y: self.y, x }, cell))
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct GridCol<T> {
     pub cells: Vec<T>,
@@ -301,8 +338,11 @@ impl<T> Grid<T> {
         self.width
     }
 
-    pub fn area(&self) -> usize {
-        self.inner.len()
+    pub fn area(&self) -> Area {
+        Area {
+            x: self.width,
+            y: self.height(),
+        }
     }
 
     pub fn transform<U>(self, f: impl FnMut(T) -> U) -> Grid<U> {
@@ -321,6 +361,13 @@ impl<T> Grid<T> {
 
     pub fn height(&self) -> usize {
         self.inner.len() / self.width
+    }
+
+    pub fn rows_mut(&mut self) -> impl Iterator<Item = GridRowMut<'_, T>> {
+        self.inner
+            .chunks_mut(self.width)
+            .enumerate()
+            .map(|(y, cells)| GridRowMut { cells, y })
     }
 
     pub fn rows(&self) -> impl Iterator<Item = GridRow<'_, T>> {
@@ -401,17 +448,35 @@ impl<T> Grid<T> {
             .take(y.end - y.start)
             .collect::<Grid<&T>>()
     }
+
+    pub fn subgrid_rectangle(&self, rectangle: &Rectangle) -> Grid<&T> {
+        let (x, y) = rectangle.ranges();
+        self.subgrid(x, y)
+    }
+}
+
+pub trait DisplayCell {
+    fn symbol(&self) -> Option<char>;
+}
+
+impl DisplayCell for bool {
+    fn symbol(&self) -> Option<char> {
+        match self {
+            true => Some('x'),
+            false => None,
+        }
+    }
 }
 
 impl<T> Display for Grid<T>
 where
-    T: Display,
+    T: DisplayCell,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let height = self.height();
         for (i, line) in self.rows().enumerate() {
             for cell in line.cells {
-                write!(f, "{cell}")?;
+                write!(f, "{}", cell.symbol().unwrap_or(' '))?;
             }
             if i < height - 1 {
                 writeln!(f)?;
@@ -507,6 +572,211 @@ where
             })
             .take(y.end - y.start)
             .collect::<Self>()
+    }
+
+    pub fn subgrid_rectangle_copy(&self, rectangle: &Rectangle) -> Self {
+        let (x, y) = rectangle.ranges();
+        self.subgrid_copy(x, y)
+    }
+
+    pub fn subgrid_rectangle_copy_iter(&self, rectangle: &Rectangle) -> impl Iterator<Item = T> {
+        let (x, y) = rectangle.ranges();
+
+        assert!(x.end <= self.width() + 1);
+        assert!(y.end <= self.height() + 1);
+
+        self.rows()
+            .skip(y.start)
+            .flat_map(move |row| {
+                row.cells
+                    .iter()
+                    .copied()
+                    .skip(x.start)
+                    .take(x.end - x.start)
+            })
+            .take((y.end - y.start) * (x.end - x.start))
+    }
+
+    pub fn filled(value: T, width: usize, height: usize) -> Self {
+        Self {
+            inner: vec![value; width * height],
+            width,
+        }
+    }
+
+    pub fn mark_path(&mut self, path: &impl RectangularPath, with: T) {
+        for line in path.lines() {
+            for point in line.points() {
+                self[&point] = with;
+            }
+        }
+    }
+
+    pub fn fill_inside_path(&mut self, path: &impl RectangularPath, with: T) {
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum Direction {
+            Above,
+            Below,
+        }
+
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum Mark {
+            Inside,
+            Outside,
+        }
+
+        impl Mark {
+            fn flip(self) -> Self {
+                match self {
+                    Self::Inside => Self::Outside,
+                    Self::Outside => Self::Inside,
+                }
+            }
+        }
+
+        enum State {
+            OnLine {
+                previous_mark: Mark,
+                initial_direction: Direction,
+                last_direction: Option<Direction>,
+            },
+            Clear {
+                current_mark: Mark,
+            },
+        }
+
+        enum Shape {
+            S,
+            U,
+        }
+
+        for (i, mut row) in self.rows_mut().enumerate() {
+            let mut state = State::Clear {
+                current_mark: Mark::Outside,
+            };
+
+            let points: Vec<Point> = path
+                .lines()
+                .iter()
+                .flat_map(|line| line.points())
+                .filter(|point| point.y == i)
+                .collect();
+
+            for (point, cell) in row.points_mut() {
+                if points.contains(&point) {
+                    *cell = with;
+
+                    let has_above = match point.add(&Vector { x: 0, y: -1 }) {
+                        Some(point) => path.contains(&point),
+                        None => false,
+                    };
+                    let has_below = match point.add(&Vector { x: 0, y: 1 }) {
+                        Some(point) => path.contains(&point),
+                        None => false,
+                    };
+
+                    match state {
+                        State::OnLine {
+                            previous_mark: _,
+                            initial_direction: _,
+                            ref mut last_direction,
+                        } => {
+                            // we are *still* on a complex line, need to remember a potential direction
+                            match (has_above, has_below) {
+                                (true, true) => {
+                                    panic!("path error, junction ┫ at {point}")
+                                }
+                                (true, false) => {
+                                    assert!(last_direction.is_none());
+                                    *last_direction = Some(Direction::Above);
+                                }
+                                (false, true) => {
+                                    assert!(last_direction.is_none());
+                                    *last_direction = Some(Direction::Below);
+                                }
+                                (false, false) => {
+                                    // horizontal line, nothing to do
+                                }
+                            }
+                        }
+                        State::Clear { current_mark } => {
+                            match (has_above, has_below) {
+                                // simple straight line
+                                (true, true) => {
+                                    state = State::Clear {
+                                        current_mark: current_mark.flip(),
+                                    };
+                                }
+
+                                // start of a complex line. we need to remember where the line "came from"
+                                (true, false) => {
+                                    state = State::OnLine {
+                                        initial_direction: Direction::Above,
+                                        last_direction: None,
+                                        previous_mark: current_mark,
+                                    };
+                                }
+                                (false, true) => {
+                                    state = State::OnLine {
+                                        initial_direction: Direction::Below,
+                                        last_direction: None,
+                                        previous_mark: current_mark,
+                                    };
+                                }
+                                (false, false) => {
+                                    todo!("path error, dangling line from the right at {point}")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    match state {
+                        State::OnLine {
+                            previous_mark,
+                            initial_direction,
+                            last_direction,
+                        } => {
+                            let Some(last_direction) = last_direction else {
+                                panic!("dangling line from the left at {point}");
+                            };
+
+                            // end of a complex line, figure out whether S or U shape
+                            let shape = if initial_direction == last_direction {
+                                Shape::U
+                            } else {
+                                Shape::S
+                            };
+
+                            let mark = match shape {
+                                Shape::S => previous_mark.flip(),
+                                Shape::U => previous_mark,
+                            };
+
+                            if mark == Mark::Inside {
+                                *cell = with;
+                            }
+
+                            state = State::Clear { current_mark: mark }
+                        }
+                        State::Clear { current_mark } => {
+                            if current_mark == Mark::Inside {
+                                *cell = with;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub trait RectangularPath {
+    fn lines(&self) -> Vec<RectangularLine>;
+
+    fn contains(&self, point: &Point) -> bool {
+        self.lines()
+            .iter()
+            .any(|line| line.points().iter().any(|p| p == point))
     }
 }
 
@@ -632,7 +902,90 @@ pub struct Path(pub Vec<Point>);
 impl Display for Path {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for (i, point) in self.0.iter().enumerate() {
-            write!(f, "({},{})", point.y, point.x)?;
+            write!(f, "({point})")?;
+            if i != self.0.len() - 1 {
+                write!(f, " -> ")?;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Area {
+    pub x: usize,
+    pub y: usize,
+}
+
+impl Display for Area {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}x{}", self.x, self.y)
+    }
+}
+
+pub struct Rectangle {
+    pub a: Point,
+    pub b: Point,
+}
+
+impl Rectangle {
+    pub fn area(&self) -> usize {
+        let (a, b) = (&self.a, &self.b);
+        (usize::max(a.x, b.x) - usize::min(a.x, b.x) + 1)
+            * (usize::max(a.y, b.y) - usize::min(a.y, b.y) + 1)
+    }
+
+    pub fn ranges(&self) -> (Range<usize>, Range<usize>) {
+        let (a, b) = (&self.a, &self.b);
+        (
+            usize::min(a.x, b.x)..(usize::max(a.x, b.x) + 1),
+            usize::min(a.y, b.y)..(usize::max(a.y, b.y) + 1),
+        )
+    }
+}
+
+pub struct ClosedPathRectangular(Vec<Point>);
+
+impl ClosedPathRectangular {
+    pub fn from_vec(value: Vec<Point>) -> Self {
+        assert!(
+            value
+                .windows(2)
+                .all(|p| p[0].x == p[1].x || p[0].y == p[1].y)
+        );
+        Self(value)
+    }
+
+    pub fn area(&self) -> Area {
+        Area {
+            x: self.0.iter().map(|p| p.x).max().unwrap(),
+            y: self.0.iter().map(|p| p.y).max().unwrap(),
+        }
+    }
+}
+
+impl RectangularPath for ClosedPathRectangular {
+    fn lines(&self) -> Vec<RectangularLine> {
+        self.0
+            .windows(2)
+            .map(|p| {
+                RectangularLine(Line {
+                    a: p[0].clone(),
+                    b: p[1].clone(),
+                })
+            })
+            .chain(iter::once(RectangularLine(Line {
+                a: self.0.last().unwrap().clone(),
+                b: self.0[0].clone(),
+            })))
+            .collect()
+    }
+}
+
+impl Display for ClosedPathRectangular {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for (i, point) in self.0.iter().enumerate() {
+            write!(f, "({point})")?;
             if i != self.0.len() - 1 {
                 write!(f, " -> ")?;
             }
