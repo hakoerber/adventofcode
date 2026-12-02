@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use std::fmt::Display;
+use std::{fmt::Display, ops::Range};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Point {
@@ -177,6 +177,10 @@ impl<T> GridCol<T>
 where
     T: Copy,
 {
+    pub fn iter(&self) -> impl Iterator<Item = T> {
+        self.cells.iter().copied()
+    }
+
     pub fn points(&self) -> impl Iterator<Item = (Point, T)> + use<'_, T> {
         self.cells
             .iter()
@@ -273,6 +277,23 @@ impl<T> Grid<T> {
         self.iter()
             .filter_map(move |elem| f(elem.value).then_some(elem.point))
     }
+
+    pub fn subgrid(&self, x: Range<usize>, y: Range<usize>) -> Grid<&T> {
+        assert!(x.end <= self.width() + 1);
+        assert!(y.end <= self.height() + 1);
+
+        self.rows()
+            .skip(y.start)
+            .map(|row| {
+                row.cells
+                    .iter()
+                    .skip(x.start)
+                    .take(x.end - x.start)
+                    .collect::<Vec<&T>>()
+            })
+            .take(y.end - y.start)
+            .collect::<Grid<&T>>()
+    }
 }
 
 impl<T> Display for Grid<T>
@@ -280,11 +301,14 @@ where
     T: Display,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        for line in self.rows() {
+        let height = self.height();
+        for (i, line) in self.rows().enumerate() {
             for cell in line.cells {
                 write!(f, "{cell}")?;
             }
-            writeln!(f)?;
+            if i < height - 1 {
+                writeln!(f)?;
+            }
         }
         Ok(())
     }
@@ -358,6 +382,24 @@ where
                 .copied()
                 .collect(),
         })
+    }
+
+    pub fn subgrid_copy(&self, x: Range<usize>, y: Range<usize>) -> Self {
+        assert!(x.end <= self.width() + 1);
+        assert!(y.end <= self.height() + 1);
+
+        self.rows()
+            .skip(y.start)
+            .map(|row| {
+                row.cells
+                    .iter()
+                    .copied()
+                    .skip(x.start)
+                    .take(x.end - x.start)
+                    .collect::<Vec<T>>()
+            })
+            .take(y.end - y.start)
+            .collect::<Self>()
     }
 }
 
