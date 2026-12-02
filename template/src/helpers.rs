@@ -8,6 +8,64 @@ pub struct Point {
     pub y: usize,
 }
 
+impl Display for Point {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{},{}", self.x, self.y)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Point3D {
+    pub x: usize,
+    pub y: usize,
+    pub z: usize,
+}
+
+impl Display for Point3D {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{},{},{}", self.x, self.y, self.z)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Line {
+    pub a: Point,
+    pub b: Point,
+}
+
+impl Display for Line {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}-{}", self.a, self.b)
+    }
+}
+
+impl Line {
+    fn squared_distance(&self) -> usize {
+        usize::try_from(
+            (isize::try_from(self.a.x).unwrap() - isize::try_from(self.b.x).unwrap()).pow(2)
+                + (isize::try_from(self.a.y).unwrap() - isize::try_from(self.b.y).unwrap()).pow(2),
+        )
+        .unwrap()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line3D {
+    pub a: Point3D,
+    pub b: Point3D,
+}
+
+impl Line3D {
+    fn squared_distance(&self) -> usize {
+        usize::try_from(
+            (isize::try_from(self.a.x).unwrap() - isize::try_from(self.b.x).unwrap()).pow(2)
+                + (isize::try_from(self.a.y).unwrap() - isize::try_from(self.b.y).unwrap()).pow(2)
+                + (isize::try_from(self.a.z).unwrap() - isize::try_from(self.b.z).unwrap()).pow(2),
+        )
+        .unwrap()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct PointCloud(Vec<Point>);
 
@@ -16,7 +74,7 @@ impl PointCloud {
         Self(v)
     }
 
-    pub fn area(&self) -> usize {
+    pub fn count(&self) -> usize {
         self.0.len()
     }
 
@@ -61,6 +119,55 @@ impl PointCloud {
             inner: v,
             width: max_x - min_x + 1,
         }
+    }
+
+    fn shortest_lines(&self) -> Vec<Line> {
+        let mut lines: Vec<Line> = vec![];
+
+        for i in 0..self.0.len() {
+            for j in (i + 1)..self.0.len() {
+                lines.push(Line {
+                    a: self.0[i].clone(),
+                    b: self.0[j].clone(),
+                });
+            }
+        }
+
+        // no square root necessary, as only ordering is required an no correct values
+        lines.sort_by_key(|path| path.squared_distance());
+
+        lines
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PointCloud3D(Vec<Point3D>);
+
+impl PointCloud3D {
+    pub fn from(v: Vec<Point3D>) -> Self {
+        Self(v)
+    }
+
+    pub fn count(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn shortest_lines(&self) -> Vec<Line3D> {
+        let mut lines: Vec<Line3D> = vec![];
+
+        for i in 0..self.0.len() {
+            for j in (i + 1)..self.0.len() {
+                lines.push(Line3D {
+                    a: self.0[i].clone(),
+                    b: self.0[j].clone(),
+                });
+            }
+        }
+
+        // no square root necessary, as only ordering is required an no correct values
+        lines.sort_by_key(|path| path.squared_distance());
+
+        lines
     }
 }
 
