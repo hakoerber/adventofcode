@@ -1065,7 +1065,7 @@ where
     let mut result = Vec::new();
     for elem in v {
         if !result.contains(&elem) {
-            result.push(elem.clone());
+            result.push(elem);
         }
     }
     result
@@ -1077,4 +1077,41 @@ pub fn whole_div(a: isize, b: isize) -> Option<isize> {
     } else {
         Some(a / b)
     }
+}
+
+#[macro_export]
+macro_rules! char_elements {
+    (name: $ident:ident, derive: ( $( $derives:ident ),+ ), container: $container:ident, container_derive: ( $( $container_derives:ident ),+ ), { $( $name:ident => $char:literal ),+ $(,)?}) => {
+        #[derive($( $derives ),+)]
+        enum $ident {
+            $( $name ),+
+        }
+
+        impl ::std::fmt::Display for $ident {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(
+                    f,
+                    "{}",
+                    match self {
+                        $( Self::$name => $char ),+
+                    }
+                )
+            }
+        }
+
+        impl ::std::convert::TryFrom<char> for $ident {
+            type Error = !;
+
+            fn try_from(value: char) -> Result<Self, Self::Error> {
+                match value {
+                    $( $char => Ok(Self::$name) ),+,
+                    other => panic!("invalid input {other}"),
+                }
+            }
+        }
+
+        #[derive($( $container_derives ),+)]
+        struct $container(Vec<$ident>);
+
+    };
 }

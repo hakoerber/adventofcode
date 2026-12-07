@@ -12,7 +12,13 @@ redundant_else = { level = "allow" }
 too_many_lines = { level = "allow" }
 missing_const_for_fn = { level = "allow" }
 redundant_closure_for_method_calls = { level = "allow" }
-fallible_impl_from = { level = "allow" }
 option_if_let_else = { level = "allow" }
 cognitive_complexity = { level = "allow" }
 must_use_candidate = { level = "allow" }
+infallible_try_from = { level = "allow" }
+
+[dev-dependencies]
+serde = { version = "1", default-features = false, features = ["derive"] }
+toml = { version = "1", default-features = false, features = ["parse", "serde"] }
+
+[dependencies]

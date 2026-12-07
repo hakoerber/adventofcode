@@ -1,3 +1,4 @@
+#[macro_use]
 mod helpers;
 mod output;
 mod puzzle;
@@ -16,23 +17,49 @@ fn main() {
 
 #[cfg(test)]
 mod test {
+    use serde::Deserialize;
+
     use super::puzzle;
 
-    fn example_input() -> puzzle::Input {
-        puzzle::parse(&std::fs::read_to_string("example").unwrap())
+    #[derive(Deserialize)]
+    struct Example {
+        input: String,
+        expected_part_1: Option<usize>,
+        expected_part_2: Option<usize>,
+    }
+
+    fn examples() -> Vec<Example> {
+        #[derive(Deserialize)]
+        struct Root {
+            example: Vec<Example>,
+        }
+
+        let root: Root =
+            toml::from_str(&std::fs::read_to_string("examples.toml").unwrap()).unwrap();
+        root.example
     }
 
     #[test]
-    fn example_part_1() {
-        if let Some(output) = &puzzle::EXAMPLE_RESULTS[0] {
-            assert_eq!(puzzle::part_1(&example_input()), *output);
+    fn part_1() {
+        for example in examples() {
+            if let Some(expected) = example.expected_part_1 {
+                assert_eq!(
+                    puzzle::part_1(&puzzle::parse(example.input.as_str())),
+                    expected.into()
+                );
+            }
         }
     }
 
     #[test]
-    fn example_part_2() {
-        if let Some(output) = &puzzle::EXAMPLE_RESULTS[1] {
-            assert_eq!(puzzle::part_2(&example_input()), *output);
+    fn part_2() {
+        for example in examples() {
+            if let Some(expected) = example.expected_part_2 {
+                assert_eq!(
+                    puzzle::part_2(&puzzle::parse(example.input.as_str())),
+                    expected.into()
+                );
+            }
         }
     }
 }

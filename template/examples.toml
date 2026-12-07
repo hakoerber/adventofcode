@@ -1,0 +1,9 @@
+[[example]]
+input = """
+"""
+expected_part_1 = 1
+
+[[example]]
+input = """
+"""
+expected_part_2 = 1
