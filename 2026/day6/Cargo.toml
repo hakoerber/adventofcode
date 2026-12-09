@@ -1,0 +1,39 @@
+[package]
+name = "aoc"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+members = [
+  "helpers",
+]
+
+[dev-dependencies]
+serde = { version = "1", default-features = false, features = ["derive"] }
+toml = { version = "1", default-features = false, features = ["parse", "serde"] }
+
+[dependencies]
+helpers = { path = "./helpers" }
+
+[lints]
+workspace = true
+
+[workspace.lints.cargo]
+unused_dependencies = { level = "allow" }
+
+[workspace.lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+
+redundant_pub_crate = { level = "allow" }
+redundant_else = { level = "allow" }
+too_many_lines = { level = "allow" }
+missing_const_for_fn = { level = "allow" }
+missing_panics_doc = { level = "allow" }
+return_self_not_must_use = { level = "allow" }
+redundant_closure_for_method_calls = { level = "allow" }
+option_if_let_else = { level = "allow" }
+cognitive_complexity = { level = "allow" }
+must_use_candidate = { level = "allow" }
+infallible_try_from = { level = "allow" }
+
