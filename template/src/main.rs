@@ -1,5 +1,3 @@
-#[macro_use]
-mod helpers;
 mod output;
 mod puzzle;
 
@@ -24,8 +22,8 @@ mod test {
     #[derive(Deserialize)]
     struct Example {
         input: String,
-        expected_part_1: Option<usize>,
-        expected_part_2: Option<usize>,
+        expected_part_1: Option<u64>,
+        expected_part_2: Option<u64>,
     }
 
     fn examples() -> Vec<Example> {

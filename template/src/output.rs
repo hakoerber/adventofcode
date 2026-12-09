@@ -2,7 +2,7 @@ use std::fmt::Display;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Output {
-    Int(usize),
+    Int(u64),
     String(String),
 }
 
@@ -15,8 +15,8 @@ impl Display for Output {
     }
 }
 
-impl From<usize> for Output {
-    fn from(value: usize) -> Self {
+impl From<u64> for Output {
+    fn from(value: u64) -> Self {
         Self::Int(value)
     }
 }

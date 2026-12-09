@@ -1,95 +1,19 @@
-#![allow(dead_code)]
+use std::{fmt::Display, range::Range};
 
-use std::{fmt::Display, iter, ops::Range};
-
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Point {
-    pub x: usize,
-    pub y: usize,
-}
-
-impl Display for Point {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{},{}", self.x, self.y)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Point3D {
-    pub x: usize,
-    pub y: usize,
-    pub z: usize,
-}
-
-impl Display for Point3D {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{},{},{}", self.x, self.y, self.z)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Line {
-    pub a: Point,
-    pub b: Point,
-}
-
-impl Display for Line {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}-{}", self.a, self.b)
-    }
-}
-
-impl Line {
-    fn squared_distance(&self) -> usize {
-        usize::try_from(
-            (isize::try_from(self.a.x).unwrap() - isize::try_from(self.b.x).unwrap()).pow(2)
-                + (isize::try_from(self.a.y).unwrap() - isize::try_from(self.b.y).unwrap()).pow(2),
-        )
-        .unwrap()
-    }
-}
-
-pub struct RectangularLine(Line);
-
-impl Display for RectangularLine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-impl RectangularLine {
-    pub fn points(&self) -> Vec<Point> {
-        if self.0.a.x == self.0.b.x {
-            (usize::min(self.0.a.y, self.0.b.y)..=usize::max(self.0.a.y, self.0.b.y))
-                .map(|y| Point { x: self.0.a.x, y })
-                .collect()
-        } else {
-            (usize::min(self.0.a.x, self.0.b.x)..=usize::max(self.0.a.x, self.0.b.x))
-                .map(|x| Point { x, y: self.0.a.y })
-                .collect()
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Line3D {
-    pub a: Point3D,
-    pub b: Point3D,
-}
-
-impl Line3D {
-    fn squared_distance(&self) -> usize {
-        usize::try_from(
-            (isize::try_from(self.a.x).unwrap() - isize::try_from(self.b.x).unwrap()).pow(2)
-                + (isize::try_from(self.a.y).unwrap() - isize::try_from(self.b.y).unwrap()).pow(2)
-                + (isize::try_from(self.a.z).unwrap() - isize::try_from(self.b.z).unwrap()).pow(2),
-        )
-        .unwrap()
-    }
-}
+use super::geometry::{Area, Line, Line3D, Point, Point3D, Rectangle, RectangularPath, Vector};
 
 #[derive(Debug, Clone)]
 pub struct PointCloud(Vec<Point>);
+
+impl IntoIterator for PointCloud {
+    type Item = Point;
+
+    type IntoIter = std::vec::IntoIter<Point>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
 
 impl PointCloud {
     pub fn from(v: Vec<Point>) -> Self {
@@ -102,10 +26,6 @@ impl PointCloud {
 
     pub fn iter(&self) -> impl Iterator<Item = &Point> {
         self.0.iter()
-    }
-
-    pub fn into_iter(self) -> impl Iterator<Item = Point> {
-        self.0.into_iter()
     }
 
     pub fn extend(&mut self, other: Self) {
@@ -190,72 +110,6 @@ impl PointCloud3D {
         lines.sort_by_key(|path| path.squared_distance());
 
         lines
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Vector {
-    pub x: isize,
-    pub y: isize,
-}
-
-impl Vector {
-    pub fn rev(&self) -> Self {
-        Self {
-            x: -self.x,
-            y: -self.y,
-        }
-    }
-
-    pub fn mul(&self, m: isize) -> Self {
-        Self {
-            x: self.x * m,
-            y: self.y * m,
-        }
-    }
-}
-
-impl Point {
-    pub fn add(&self, v: &Vector) -> Option<Self> {
-        Some(Self {
-            x: usize::try_from(isize::try_from(self.x).unwrap().checked_add(v.x).unwrap()).ok()?,
-            y: usize::try_from(isize::try_from(self.y).unwrap().checked_add(v.y).unwrap()).ok()?,
-        })
-    }
-
-    pub fn vector_to(&self, p: &Self) -> Vector {
-        Vector {
-            x: isize::try_from(p.x).unwrap() - isize::try_from(self.x).unwrap(),
-            y: isize::try_from(p.y).unwrap() - isize::try_from(self.y).unwrap(),
-        }
-    }
-
-    pub fn neighbors(&self) -> impl Iterator<Item = Self> {
-        self.all_neighbors().flatten()
-    }
-
-    pub fn all_neighbors(&self) -> impl Iterator<Item = Option<Self>> {
-        let mut v = Vec::new();
-        for (x, y) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-            v.push(self.add(&Vector { x, y }));
-        }
-        v.into_iter()
-    }
-
-    pub fn adjacents(&self) -> impl Iterator<Item = Self> {
-        self.all_adjacents().flatten()
-    }
-
-    pub fn all_adjacents(&self) -> impl Iterator<Item = Option<Self>> {
-        let mut v = Vec::new();
-        for x in -1..=1 {
-            for y in -1..=1 {
-                if (x, y) != (0, 0) {
-                    v.push(self.add(&Vector { x, y }));
-                }
-            }
-        }
-        v.into_iter()
     }
 }
 
@@ -770,21 +624,11 @@ where
     }
 }
 
-pub trait RectangularPath {
-    fn lines(&self) -> Vec<RectangularLine>;
-
-    fn contains(&self, point: &Point) -> bool {
-        self.lines()
-            .iter()
-            .any(|line| line.points().iter().any(|p| p == point))
-    }
-}
-
 impl<T> Grid<T>
 where
     T: From<char>,
 {
-    pub fn from_str(input: &str) -> Self {
+    pub fn parse_from_str(input: &str) -> Self {
         input
             .lines()
             .map(|line| line.chars().map(|c| c.into()).collect())
@@ -896,131 +740,6 @@ impl<T> IntoIterator for Grid<T> {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct Path(pub Vec<Point>);
-
-impl Display for Path {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        for (i, point) in self.0.iter().enumerate() {
-            write!(f, "({point})")?;
-            if i != self.0.len() - 1 {
-                write!(f, " -> ")?;
-            }
-        }
-        Ok(())
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct Area {
-    pub x: usize,
-    pub y: usize,
-}
-
-impl Display for Area {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}x{}", self.x, self.y)
-    }
-}
-
-pub struct Rectangle {
-    pub a: Point,
-    pub b: Point,
-}
-
-impl Rectangle {
-    pub fn area(&self) -> usize {
-        let (a, b) = (&self.a, &self.b);
-        (usize::max(a.x, b.x) - usize::min(a.x, b.x) + 1)
-            * (usize::max(a.y, b.y) - usize::min(a.y, b.y) + 1)
-    }
-
-    pub fn ranges(&self) -> (Range<usize>, Range<usize>) {
-        let (a, b) = (&self.a, &self.b);
-        (
-            usize::min(a.x, b.x)..(usize::max(a.x, b.x) + 1),
-            usize::min(a.y, b.y)..(usize::max(a.y, b.y) + 1),
-        )
-    }
-}
-
-pub struct ClosedPathRectangular(Vec<Point>);
-
-impl ClosedPathRectangular {
-    pub fn from_vec(value: Vec<Point>) -> Self {
-        assert!(
-            value
-                .windows(2)
-                .all(|p| p[0].x == p[1].x || p[0].y == p[1].y)
-        );
-        Self(value)
-    }
-
-    pub fn area(&self) -> Area {
-        Area {
-            x: self.0.iter().map(|p| p.x).max().unwrap(),
-            y: self.0.iter().map(|p| p.y).max().unwrap(),
-        }
-    }
-}
-
-impl RectangularPath for ClosedPathRectangular {
-    fn lines(&self) -> Vec<RectangularLine> {
-        self.0
-            .windows(2)
-            .map(|p| {
-                RectangularLine(Line {
-                    a: p[0].clone(),
-                    b: p[1].clone(),
-                })
-            })
-            .chain(iter::once(RectangularLine(Line {
-                a: self.0.last().unwrap().clone(),
-                b: self.0[0].clone(),
-            })))
-            .collect()
-    }
-}
-
-impl Display for ClosedPathRectangular {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        for (i, point) in self.0.iter().enumerate() {
-            write!(f, "({point})")?;
-            if i != self.0.len() - 1 {
-                write!(f, " -> ")?;
-            }
-        }
-        Ok(())
-    }
-}
-
-pub fn parse_into_fields<T, const LEN: usize, const SEP: char>(input: &str) -> [T; LEN]
-where
-    T: Copy + std::str::FromStr,
-    <T as std::str::FromStr>::Err: std::fmt::Debug,
-{
-    let split = input.split(SEP).collect::<Vec<&str>>();
-    assert_eq!(split.len(), LEN, "field count did not match");
-    split
-        .into_iter()
-        .map(|e| e.parse::<T>().unwrap())
-        .collect::<Vec<T>>()
-        .as_slice()
-        .try_into()
-        .unwrap()
-}
-
-pub fn parse_into_vec<T, const SEP: char>(input: &str) -> Vec<T>
-where
-    T: Copy + std::str::FromStr,
-    <T as std::str::FromStr>::Err: std::fmt::Debug,
-{
-    input
-        .split(SEP)
-        .map(|e| e.parse::<T>().unwrap())
-        .collect::<Vec<T>>()
-}
-
 pub fn subgrids<T, U>(grid: &[U], size_y: usize, size_x: usize) -> Vec<Vec<&[T]>>
 where
     T: Copy,
@@ -1052,66 +771,4 @@ where
             .enumerate()
             .map(move |(x, _elem)| (y, x))
     })
-}
-
-pub fn number_of_digits(num: usize) -> u32 {
-    num.ilog10() + 1
-}
-
-pub fn unique<T>(v: impl Iterator<Item = T>) -> Vec<T>
-where
-    T: PartialEq<T> + Clone,
-{
-    let mut result = Vec::new();
-    for elem in v {
-        if !result.contains(&elem) {
-            result.push(elem);
-        }
-    }
-    result
-}
-
-pub fn whole_div(a: isize, b: isize) -> Option<isize> {
-    if b == 0 || a % b != 0 {
-        None
-    } else {
-        Some(a / b)
-    }
-}
-
-#[macro_export]
-macro_rules! char_elements {
-    (name: $ident:ident, derive: ( $( $derives:ident ),+ ), container: $container:ident, container_derive: ( $( $container_derives:ident ),+ ), { $( $name:ident => $char:literal ),+ $(,)?}) => {
-        #[derive($( $derives ),+)]
-        enum $ident {
-            $( $name ),+
-        }
-
-        impl ::std::fmt::Display for $ident {
-            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                write!(
-                    f,
-                    "{}",
-                    match self {
-                        $( Self::$name => $char ),+
-                    }
-                )
-            }
-        }
-
-        impl ::std::convert::TryFrom<char> for $ident {
-            type Error = !;
-
-            fn try_from(value: char) -> Result<Self, Self::Error> {
-                match value {
-                    $( $char => Ok(Self::$name) ),+,
-                    other => panic!("invalid input {other}"),
-                }
-            }
-        }
-
-        #[derive($( $container_derives ),+)]
-        struct $container(Vec<$ident>);
-
-    };
 }

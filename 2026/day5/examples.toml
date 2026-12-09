@@ -1,0 +1,6 @@
+[[example]]
+input = """
+[9] [*9] [/2] [1->9] [oct] [bksp]
+"""
+expected_part_1 = 4268
+expected_part_2 = 35332647
